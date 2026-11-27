@@ -244,6 +244,21 @@ export const useEventStore = defineStore("events", () => {
     return result;
   };
 
+  const mergeAttendance = async (eventId, attendance) => {
+    loading.value = true;
+    error.value = null;
+    const result = await eventService.mergeAttendance(eventId, attendance);
+    if (!result.error) {
+      if (!realtimeEnabled.value) {
+        await fetchEvents();
+      }
+    } else {
+      error.value = result.error;
+    }
+    loading.value = false;
+    return result;
+  };
+
   const removeAttendee = async (eventId, memberId) => {
     loading.value = true;
     error.value = null;
@@ -282,9 +297,14 @@ export const useEventStore = defineStore("events", () => {
     loading.value = true;
     error.value = null;
 
-    // Ensure we have events loaded
-    if (events.value.length === 0) {
-      await fetchEvents();
+    // Use a fresh event list unless the realtime listener is keeping it
+    // current, so no event the member attends is missed. Stop if it fails.
+    if (!isListenerActive) {
+      await fetchEvents(true);
+      if (error.value) {
+        loading.value = false;
+        return { error: error.value };
+      }
     }
 
     const promises = [];
@@ -300,19 +320,22 @@ export const useEventStore = defineStore("events", () => {
     const results = await Promise.all(promises);
     const errors = results.filter((r) => r.error);
 
-    if (errors.length > 0) {
-      error.value = `Failed to remove from some events: ${errors
-        .map((e) => e.error)
-        .join(", ")}`;
-    } else {
-      // If successful and not in realtime mode, refresh local state
-      if (!realtimeEnabled.value) {
-        await fetchEvents();
-      }
+    const removalError =
+      errors.length > 0
+        ? `Failed to remove from some events: ${errors
+            .map((e) => e.error)
+            .join(", ")}`
+        : null;
+
+    // If successful and not in realtime mode, refresh local state
+    if (!removalError && !realtimeEnabled.value) {
+      await fetchEvents(true);
     }
 
+    // Report the removal result, not the outcome of the refresh above
+    error.value = removalError;
     loading.value = false;
-    return { error: error.value };
+    return { error: removalError };
   };
 
   return {
@@ -332,6 +355,7 @@ export const useEventStore = defineStore("events", () => {
     updateEvent,
     deleteEvent,
     updateAttendance,
+    mergeAttendance,
     removeAttendee,
     addAttendee,
     removeMemberFromAllEvents,

@@ -9,7 +9,12 @@ import {
   AlertTriangle,
 } from "lucide-vue-next";
 import { useMemberStore } from "../stores/memberStore";
-import { calculateNextSubsidyRate, normalizeCampusId } from "../utils/helpers";
+import { normalizeCampusId } from "../utils/helpers";
+import {
+  readSubsidyCell,
+  resolveIsmSubsidy,
+  recordedSubsidyCell,
+} from "../utils/attendanceImport";
 import * as XLSX from "xlsx";
 
 const props = defineProps({
@@ -117,7 +122,7 @@ const processImportData = (data) => {
     const session1 = row["Session 1"] || row["Session1"];
     const session2 = row["Session 2"] || row["Session2"];
     const attendedCol = row["Attended"] || row["Attendance"] || row["Status"];
-    const subsidyCol = row["Subsidy"] || row["Subsidy %"] || row["SubsidyUsed"];
+    const subsidyCol = readSubsidyCell(row);
 
     const parseSession = (val) => {
       if (val === undefined || val === null || val === "") return null; // Distinguish between explicit 0/false and missing
@@ -226,32 +231,12 @@ const downloadExistingData = () => {
           "Session 2": attendanceRecord.session2 ? "1" : "0",
         });
       } else if (props.event.type === "ISM") {
-        // Find member's ISM attendance record for this event
-        const toLocalYMD = (d) => {
-          if (!d) return "";
-          if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-          try {
-            const dateObj = new Date(d);
-            const year = dateObj.getFullYear();
-            const month = String(dateObj.getMonth() + 1).padStart(2, "0");
-            const day = String(dateObj.getDate()).padStart(2, "0");
-            return `${year}-${month}-${day}`;
-          } catch (e) {
-            return "";
-          }
-        };
-
-        const ismRecord = (member.ismAttendance || []).find(
-          (ism) =>
-            ism.eventName === props.event.name &&
-            toLocalYMD(ism.date) === toLocalYMD(props.event.date),
-        );
-
         attendanceData.push({
           Email: member.schoolEmail || "",
           Name: member.fullName || "",
           "Student ID": member.campusId || "",
-          "Subsidy %": ismRecord?.subsidyUsed || 0,
+          // Blank (not 0) when nothing is recorded, so re-import doesn't set 0%
+          "Subsidy %": recordedSubsidyCell(member, props.event),
         });
       } else {
         // ISS
@@ -313,15 +298,11 @@ const handleImport = async () => {
               // Manual subsidy provided in Excel
               attendanceData.subsidyOverride = row.subsidyOverride;
             } else if (row.member) {
-              // Auto-calculate subsidy
-              // Include ALL subsidies in history (both manual and auto)
-              const subsidyHistory = (row.member.ismAttendance || []).map(
-                (a) => a.subsidyUsed,
-              );
-              attendanceData.subsidyOverride = calculateNextSubsidyRate(
-                row.member.membershipType,
-                row.member.isExco || false,
-                subsidyHistory,
+              // Keep the subsidy already recorded for this event, or
+              // auto-calculate one for a new attendee
+              attendanceData.subsidyOverride = resolveIsmSubsidy(
+                row.member,
+                props.event,
               );
             }
           }

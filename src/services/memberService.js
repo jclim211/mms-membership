@@ -90,6 +90,22 @@ export const memberService = {
   // Update a member
   async updateMember(memberId, memberData) {
     try {
+      // Refuse a Campus ID that another member already has. If this member
+      // already has it (unchanged), allow the save even if an old duplicate
+      // exists, so existing duplicates can still be edited and fixed.
+      if (memberData.campusId) {
+        const q = query(
+          collection(db, MEMBERS_COLLECTION),
+          where("campusId", "==", memberData.campusId),
+        );
+        const existingMembers = await getDocs(q);
+        const ids = existingMembers.docs.map((d) => d.id);
+
+        if (ids.length > 0 && !ids.includes(memberId)) {
+          return { error: "A member with this Campus ID already exists" };
+        }
+      }
+
       const memberRef = doc(db, MEMBERS_COLLECTION, memberId);
       await updateDoc(memberRef, {
         ...memberData,

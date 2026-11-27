@@ -4,9 +4,10 @@ service cloud.firestore {
     
     // Helper function to check if user is an approved admin
     function isApprovedAdmin() {
-      return request.auth != null && 
-             exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) &&
-             get(/databases/$(database)/documents/admins/$(request.auth.token.email)).data.approved == true;
+      return request.auth != null &&
+             request.auth.token.email_verified == true &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())) &&
+             get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.approved == true;
     }
     
     // Members collection - only approved admins can access

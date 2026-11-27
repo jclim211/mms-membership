@@ -4,7 +4,10 @@ import { useRouter } from "vue-router";
 import { useMemberStore } from "../stores/memberStore";
 import { useAuthStore } from "../stores/authStore";
 import { useEventStore } from "../stores/eventStore";
-import { exportToExcel } from "../utils/exportExcel";
+import {
+  exportToExcel,
+  exportTelegramNotAdded as exportTelegramNotAddedFile,
+} from "../utils/exportExcel";
 import { downloadTemplate } from "../utils/bulkImport";
 import { db } from "../services/firebase";
 import { doc, getDoc } from "firebase/firestore";
@@ -169,12 +172,22 @@ const handleBulkDelete = async () => {
   ) {
     isBulkDeleting.value = true;
     try {
-      for (const memberId of selectedMembers.value) {
-        await memberStore.deleteMember(memberId);
-        // eventStore cleanup is now handled inside memberStore.deleteMember
+      const total = selectedMembers.value.size;
+      // eventStore cleanup is handled inside memberStore.deleteMember
+      const { failed } = await memberStore.deleteMembers([
+        ...selectedMembers.value,
+      ]);
+      if (failed.length > 0) {
+        // Keep only the failed members selected so they can be retried
+        selectedMembers.value = new Set(failed.map((f) => f.id));
+        alert(
+          `${failed.length} of ${total} members could not be deleted:\n` +
+            [...new Set(failed.map((f) => f.error))].join("\n"),
+        );
+      } else {
+        selectedMembers.value.clear();
+        isBulkDeleteMode.value = false; // Exit mode after delete
       }
-      selectedMembers.value.clear();
-      isBulkDeleteMode.value = false; // Exit mode after delete
     } catch (error) {
       alert("Bulk delete failed: " + error.message);
       if (import.meta.env.DEV) {
@@ -617,42 +630,10 @@ const handleExport = async () => {
 
 const exportTelegramNotAdded = () => {
   try {
-    // Filter members not added to Telegram and have Telegram handles
-    const notAdded = memberStore.members.filter(
-      (member) => !member.addedToTelegram && member.telegramHandle,
-    );
-
-    if (notAdded.length === 0) {
+    const count = exportTelegramNotAddedFile(memberStore.members);
+    if (count === 0) {
       alert("All members with Telegram handles have been added to the group!");
-      return;
     }
-
-    // Create export data
-    const exportData = notAdded.map((member) => ({
-      "Campus ID": member.campusId || "",
-      "Full Name": member.fullName || "",
-      "Telegram Handle": member.telegramHandle || "",
-      "Membership Type": member.membershipType || "",
-      "School Email": member.schoolEmail || "",
-    }));
-
-    // Create CSV content
-    const headers = Object.keys(exportData[0]).join(",");
-    const rows = exportData.map((row) => Object.values(row).join(","));
-    const csv = [headers, ...rows].join("\n");
-
-    // Download CSV
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `telegram_not_added_${
-      new Date().toISOString().split("T")[0]
-    }.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
   } catch (error) {
     alert("Export failed: " + error.message);
     if (import.meta.env.DEV) {
@@ -679,7 +660,10 @@ const openDeleteModal = (member) => {
 const handleDeleteMember = async () => {
   if (confirmDelete.value) {
     const memberId = confirmDelete.value.id;
-    await memberStore.deleteMember(memberId);
+    const result = await memberStore.deleteMember(memberId);
+    if (result.error) {
+      alert("Delete failed: " + result.error);
+    }
 
     confirmDelete.value = null;
   }

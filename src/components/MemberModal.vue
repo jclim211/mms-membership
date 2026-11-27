@@ -8,6 +8,7 @@ import {
   isValidEmail,
   calculateNextSubsidyRate,
   normalizeCampusId,
+  findNcsSessionChanges,
 } from "../utils/helpers";
 import {
   X,
@@ -1312,6 +1313,31 @@ const handleSave = async () => {
             await eventStore.addAttendee(event.id, props.member.id, {
               attended: true,
               subsidyOverride: added.subsidyUsed,
+            });
+          }
+        }
+      }
+
+      // Sync edited NCS sessions so the event's attendance stays in step
+      const changedNCS = findNcsSessionChanges(originalNCS, newNCS);
+      if (changedNCS.length > 0) {
+        if (eventStore.events.length === 0) {
+          await eventStore.fetchEvents();
+        }
+
+        for (const changed of changedNCS) {
+          const changedDate = getEventDate(changed.date);
+          const event = eventStore.events.find(
+            (e) =>
+              e.name === changed.eventName &&
+              e.type === "NCS" &&
+              getEventDate(e.date) === changedDate,
+          );
+          if (event) {
+            await eventStore.addAttendee(event.id, props.member.id, {
+              attended: changed.session1 || changed.session2,
+              session1: changed.session1,
+              session2: changed.session2,
             });
           }
         }

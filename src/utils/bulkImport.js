@@ -142,7 +142,7 @@ export async function parseExcelFile(file, options = {}) {
  * @param {Object} options - { isPartial: boolean }
  * @returns {Object} - Validation results with valid and invalid records
  */
-function validateAndTransformData(data, options = {}) {
+export function validateAndTransformData(data, options = {}) {
   const validRecords = [];
   const invalidRecords = [];
   const seenCampusIds = new Set();
@@ -160,10 +160,11 @@ function validateAndTransformData(data, options = {}) {
       // Validate that Campus ID contains only digits
       if (!/^\d+$/.test(campusId)) {
         errors.push("Campus ID must contain only numbers");
-      } else if (seenCampusIds.has(campusId)) {
+      } else if (seenCampusIds.has(normalizeCampusId(campusId))) {
+        // Compare normalized IDs: Excel turns "01234567" into 1234567
         errors.push("Duplicate Campus ID in this file");
       } else {
-        seenCampusIds.add(campusId);
+        seenCampusIds.add(normalizeCampusId(campusId));
       }
     }
 
