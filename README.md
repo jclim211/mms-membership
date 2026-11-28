@@ -220,6 +220,13 @@ npm run dev
 
 The application will open at `http://localhost:5173`
 
+To run the tests:
+
+```bash
+npm test             # unit tests
+npm run test:rules   # Firestore security rules (needs Java 21 and the Firebase CLI; uses the emulator, never your real project)
+```
+
 ### 7. Login & Start Using
 
 1. Open `http://localhost:5173`
