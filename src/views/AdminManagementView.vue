@@ -16,15 +16,12 @@ import {
   FileJson,
 } from "lucide-vue-next";
 import AppHeader from "../components/AppHeader.vue";
-import {
-  writeBatch,
-  doc,
-  setDoc,
-  deleteDoc,
-  getDocs,
-  collection,
-} from "firebase/firestore";
 import { db } from "../services/firebase";
+import {
+  restoreCollection,
+  normalizeAdminRecords,
+  validateBackupFile,
+} from "../utils/restoreBackup";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -57,13 +54,16 @@ const loadAdmins = async () => {
 };
 
 const handleApproveAdmin = async () => {
-  if (!newAdminEmail.value || !isValidEmail(newAdminEmail.value)) {
+  const normalizedEmail = newAdminEmail.value.trim().toLowerCase();
+  if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
     error.value = "Please enter a valid email address";
     return;
   }
 
   // Check if admin already exists
-  if (admins.value.some((admin) => admin.email === newAdminEmail.value)) {
+  if (
+    admins.value.some((admin) => admin.email?.toLowerCase() === normalizedEmail)
+  ) {
     error.value = "This email is already an approved admin";
     return;
   }
@@ -72,12 +72,12 @@ const handleApproveAdmin = async () => {
   error.value = null;
   success.value = null;
 
-  const result = await authStore.approveAdmin(newAdminEmail.value);
+  const result = await authStore.approveAdmin(normalizedEmail);
 
   if (result.error) {
     error.value = result.error;
   } else {
-    success.value = `Successfully approved ${newAdminEmail.value} as admin`;
+    success.value = `Successfully approved ${normalizedEmail} as admin`;
     newAdminEmail.value = "";
     await loadAdmins();
   }
@@ -134,7 +134,7 @@ const formatDate = (dateString) => {
 };
 
 const totalAdmins = computed(() => admins.value.length);
-const currentUserEmail = computed(() => authStore.user?.email);
+const currentUserEmail = computed(() => authStore.user?.email?.toLowerCase());
 
 // Data Export functionality
 const isExporting = ref(false);
@@ -255,6 +255,13 @@ const processFile = (file) => {
   reader.onload = (e) => {
     try {
       const data = JSON.parse(e.target.result);
+      const invalid = validateBackupFile(data);
+      if (invalid) {
+        error.value = invalid;
+        importFile.value = null;
+        importPreview.value = null;
+        return;
+      }
       importPreview.value = {
         raw: data,
         members: data.members ? data.members.length : 0,
@@ -321,87 +328,39 @@ const executeImport = async () => {
     const data = importPreview.value.raw;
     const results = [];
 
-    // Import Members
+    // Each collection is written first, then (in replace mode) documents
+    // missing from the backup are deleted - see restoreCollection
     if (importCollections.value.members && data.members) {
-      if (importMode.value === "replace") {
-        // Delete all existing members first
-        const existingMembers = await getDocs(collection(db, "members"));
-        const deleteBatch = writeBatch(db);
-        let deleteCount = 0;
-        existingMembers.forEach((docSnap) => {
-          deleteBatch.delete(docSnap.ref);
-          deleteCount++;
-        });
-        if (deleteCount > 0) await deleteBatch.commit();
-      }
-
-      // Add imported members in batches
-      for (let i = 0; i < data.members.length; i += 500) {
-        const batch = writeBatch(db);
-        const batchData = data.members.slice(i, i + 500);
-        for (const member of batchData) {
-          const docRef = member.id
-            ? doc(db, "members", member.id)
-            : doc(collection(db, "members"));
-          batch.set(docRef, { ...member, updatedAt: new Date().toISOString() });
-        }
-        await batch.commit();
-      }
+      await restoreCollection(db, "members", data.members, {
+        mode: importMode.value,
+      });
       results.push(`${data.members.length} members`);
     }
 
-    // Import Events
     if (importCollections.value.events && data.events) {
-      if (importMode.value === "replace") {
-        const existingEvents = await getDocs(collection(db, "events"));
-        const deleteBatch = writeBatch(db);
-        let deleteCount = 0;
-        existingEvents.forEach((docSnap) => {
-          deleteBatch.delete(docSnap.ref);
-          deleteCount++;
-        });
-        if (deleteCount > 0) await deleteBatch.commit();
-      }
-
-      for (let i = 0; i < data.events.length; i += 500) {
-        const batch = writeBatch(db);
-        const batchData = data.events.slice(i, i + 500);
-        for (const event of batchData) {
-          const docRef = event.id
-            ? doc(db, "events", event.id)
-            : doc(collection(db, "events"));
-          batch.set(docRef, { ...event, updatedAt: new Date().toISOString() });
-        }
-        await batch.commit();
-      }
+      await restoreCollection(db, "events", data.events, {
+        mode: importMode.value,
+      });
       results.push(`${data.events.length} events`);
     }
 
-    // Import Admins
+    // Admin documents are keyed by lowercase email. The signed-in admin's
+    // record is never overwritten or deleted, so a restore cannot lock
+    // everyone out.
     if (importCollections.value.admins && data.admins) {
-      if (importMode.value === "replace") {
-        const existingAdmins = await getDocs(collection(db, "admins"));
-        const deleteBatch = writeBatch(db);
-        let deleteCount = 0;
-        existingAdmins.forEach((docSnap) => {
-          deleteBatch.delete(docSnap.ref);
-          deleteCount++;
-        });
-        if (deleteCount > 0) await deleteBatch.commit();
-      }
-
-      for (const admin of data.admins) {
-        const docRef = doc(db, "admins", admin.email);
-        await setDoc(docRef, admin);
-      }
+      await restoreCollection(db, "admins", normalizeAdminRecords(data.admins), {
+        mode: importMode.value,
+        getId: (admin) => admin.email,
+        keepIds: [currentUserEmail.value],
+      });
       results.push(`${data.admins.length} admins`);
     }
 
     success.value = `Successfully imported ${results.join(", ")} (${importMode.value} mode)`;
 
-    // Refresh data
-    await memberStore.fetchMembers();
-    await eventStore.fetchEvents();
+    // Refresh data (forced: a recent export would otherwise hit the cooldown)
+    await memberStore.fetchMembers(true);
+    await eventStore.fetchEvents(true);
     await loadAdmins();
 
     clearImportFile();
@@ -586,7 +545,7 @@ const downloadJSON = (data, filename) => {
                       :key="admin.email"
                       class="hover:bg-gray-50"
                       :class="{
-                        'bg-indigo-50': admin.email === currentUserEmail,
+                        'bg-indigo-50': admin.email?.toLowerCase() === currentUserEmail,
                       }"
                     >
                       <td class="px-3 sm:px-6 py-3 whitespace-nowrap">
@@ -596,7 +555,7 @@ const downloadJSON = (data, filename) => {
                             >{{ admin.email }}</span
                           >
                           <span
-                            v-if="admin.email === currentUserEmail"
+                            v-if="admin.email?.toLowerCase() === currentUserEmail"
                             class="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-xs font-medium rounded"
                             >You</span
                           >
@@ -636,7 +595,7 @@ const downloadJSON = (data, filename) => {
                         class="px-3 sm:px-6 py-3 whitespace-nowrap text-right"
                       >
                         <button
-                          v-if="admin.email !== currentUserEmail"
+                          v-if="admin.email?.toLowerCase() !== currentUserEmail"
                           @click="confirmDelete = admin.email"
                           :disabled="loading"
                           class="text-red-600 hover:text-red-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 ml-auto"
@@ -1074,8 +1033,9 @@ const downloadJSON = (data, filename) => {
               </p>
               <ul class="text-xs text-red-700 list-disc list-inside space-y-1">
                 <li v-if="importMode === 'replace'">
-                  <strong>Replace mode:</strong> All existing data in selected
-                  collections will be DELETED
+                  <strong>Replace mode:</strong> Existing records in selected
+                  collections that are not in the backup will be DELETED (your
+                  own admin access is kept)
                 </li>
                 <li v-else>
                   <strong>Merge mode:</strong> Existing data may be overwritten

@@ -188,3 +188,40 @@ export function normalizeCampusId(id) {
   // Otherwise return as-is (as string to preserve any existing leading zeros)
   return idStr;
 }
+
+/**
+ * Format a date as YYYY-MM-DD in local time (used to match events by date)
+ * @param {string|Date} d - Date value
+ * @returns {string} YYYY-MM-DD, or "" if missing
+ */
+export function toLocalYMD(d) {
+  if (!d) return "";
+  if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const dateObj = new Date(d);
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const day = String(dateObj.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Find NCS events present before and after an edit whose sessions changed.
+ * Events are matched by name and date, the same way MemberModal matches them.
+ * @param {Array} originalEvents - Member's NCS events before the edit
+ * @param {Array} updatedEvents - Member's NCS events after the edit
+ * @returns {Array} The updated entries whose session1/session2 differ
+ */
+export function findNcsSessionChanges(originalEvents = [], updatedEvents = []) {
+  const getEventDate = (date) =>
+    date ? new Date(date).toISOString().split("T")[0] : null;
+
+  return updatedEvents.filter((updated) =>
+    originalEvents.some(
+      (orig) =>
+        orig.eventName === updated.eventName &&
+        getEventDate(orig.date) === getEventDate(updated.date) &&
+        (Boolean(orig.session1) !== Boolean(updated.session1) ||
+          Boolean(orig.session2) !== Boolean(updated.session2)),
+    ),
+  );
+}

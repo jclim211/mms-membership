@@ -466,7 +466,8 @@ const openBulkImportModal = (event) => {
 };
 
 const handleBulkImportSave = async (attendance) => {
-  const result = await eventStore.updateAttendance(
+  // Merge so attendees from earlier imports stay on the event
+  const result = await eventStore.mergeAttendance(
     selectedEvent.value.id,
     attendance,
   );

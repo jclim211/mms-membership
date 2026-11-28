@@ -115,6 +115,21 @@ export const eventService = {
     }
   },
 
+  // Add or update several attendees at once, leaving the rest of the
+  // event's attendance as it is (used by bulk attendance import)
+  async mergeAttendance(eventId, attendance) {
+    try {
+      const updates = { updatedAt: new Date().toISOString() };
+      for (const [memberId, attendanceData] of Object.entries(attendance)) {
+        updates[`attendance.${memberId}`] = attendanceData;
+      }
+      await updateDoc(doc(db, EVENTS_COLLECTION, eventId), updates);
+      return { error: null };
+    } catch (error) {
+      return { error: error.message };
+    }
+  },
+
   // Remove a specific attendee from an event
   async removeAttendee(eventId, memberId) {
     try {

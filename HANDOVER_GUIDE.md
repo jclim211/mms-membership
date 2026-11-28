@@ -126,16 +126,16 @@ Instead of manually editing each member, you can use the **Events Page**:
 
 ### Automated Daily Backup ✨ NEW
 
-The system automatically backs up your data every day at **2 AM SGT** using GitHub Actions.
+The system automatically backs up your data every day at **2 AM SGT** using GitHub Actions in the separate private repository `mms-backup`.
 
-- Backups are saved to a separate private GitHub repository (`mms-backup`)
-- Each backup creates a dated folder (e.g., `backups/2026-02-24/`) containing:
-  - `members.json` — full member data
-  - `events.json` — all events
+- Each backup is stored as a downloadable **artifact** on that night's workflow run and is **deleted automatically after 365 days**. It contains a dated folder (e.g., `2026-02-24/`) with:
+  - `restore.json` — the file to upload on the Admin page to restore
+  - `members.json`, `events.json`, `admins.json` — raw data
   - `backup_YYYY-MM-DD.xlsx` — Excel workbook with Members & Events sheets
   - `manifest.json` — summary of record counts
 - The **Dashboard** shows the date/time and record counts of the last backup in the Backup Reminder card
-- You can also trigger a backup manually: go to GitHub → your codebase repo → **Actions** → **Firestore Backup** → **Run workflow**
+- You can also trigger a backup manually: go to GitHub → **`mms-backup`** repo → **Actions** → **Firestore Backup** → **Run workflow**
+- To get a backup: open a successful run in `mms-backup` → **Actions**, download the `firestore-backup-<date>` artifact and unzip it
 
 > ✅ **No action needed for daily backups** — they run automatically. Check the Dashboard to confirm they are happening.
 
@@ -152,11 +152,11 @@ On the **Dashboard**, clicking **Export All/Filtered** downloads an Excel file o
 
 1. Go to **Admin Management** page.
 2. Scroll to "Import Data" section.
-3. **Drag & drop** your JSON backup file.
+3. **Drag & drop** your JSON backup file (an Admin page export, or `restore.json` from a nightly backup).
 4. Review the preview (shows record counts).
 5. **Select collections** to import.
 6. Choose import mode:
-   - **Replace**: ⚠️ Deletes existing data, then imports
+   - **Replace**: ⚠️ Imports the file, then deletes existing records that are not in it (your own admin access is always kept)
    - **Merge**: Keeps existing data, adds/updates from file
 7. Click **Import Selected Data**.
 8. Type "IMPORT" in the confirmation modal to proceed.
@@ -224,27 +224,20 @@ The daily backup requires a **Firebase Service Account Key** stored as a GitHub 
 1. Go to **Firebase Console → Project Settings → Service accounts**.
 2. Click **Generate new private key** → **Generate Key**.
 3. Save the downloaded `.json` file securely — **do not share it** via chat or email.
-4. Go to **GitHub → `mms-membership` repo → Settings → Secrets and variables → Actions**.
+4. Go to **GitHub → `mms-backup` repo → Settings → Secrets and variables → Actions**.
 5. Update the secret `FIREBASE_SERVICE_ACCOUNT_KEY` by pasting the full contents of the `.json` file.
 
 > ⚠️ The old key should be **deleted** from Firebase after rotating: Firebase Console → Service Accounts → find the key → Delete.
 
 ---
 
-### Step 4 — Regenerate the GitHub Personal Access Token (for backup repo)
+### Step 4 — Check the backup repo settings
 
-The workflow uses a Personal Access Token (PAT) to push backups to `mms-backup`.
+The backup workflow runs inside `mms-backup` and stores backups as artifacts, so no Personal Access Token is needed.
 
-1. The **new owner** logs into GitHub and goes to: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. Set:
-   - **Token name**: `MMS Backup Bot`
-   - **Expiration**: 1 year (set a calendar reminder to renew)
-   - **Repository access**: Only `mms-backup`
-   - **Permissions**: Contents → **Read and Write**
-3. Copy the generated token.
-4. Go to **GitHub → `mms-membership` → Settings → Secrets and variables → Actions**.
-5. Update the secret `BACKUP_REPO_PAT` with the new token.
-6. Also confirm `BACKUP_REPO` secret is set to the correct value: `new-username/mms-backup`.
+1. Go to **GitHub → `mms-backup` → Settings → Actions → General**.
+2. Confirm **Artifact and log retention** is **365 days**.
+3. Go to **Actions → Firestore Backup → Run workflow** once and check the run succeeds and the Dashboard's backup date updates.
 
 ---
 

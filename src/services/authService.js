@@ -1,5 +1,4 @@
 import {
-  signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   onAuthStateChanged,
   GoogleAuthProvider,
@@ -16,20 +15,6 @@ import {
 } from "firebase/firestore";
 
 export const authService = {
-  // Sign in with email and password
-  async signIn(email, password) {
-    try {
-      const userCredential = await signInWithEmailAndPassword(
-        auth,
-        email,
-        password,
-      );
-      return { user: userCredential.user, error: null };
-    } catch (error) {
-      return { user: null, error: error.message };
-    }
-  },
-
   // Sign out
   async signOut() {
     try {
@@ -78,7 +63,7 @@ export const authService = {
   // Check if user email is in approved admins list
   async checkAdminApproval(email) {
     try {
-      const adminDoc = await getDoc(doc(db, "admins", email));
+      const adminDoc = await getDoc(doc(db, "admins", email.toLowerCase()));
 
       if (adminDoc.exists()) {
         const data = adminDoc.data();
@@ -98,6 +83,8 @@ export const authService = {
   // Add a new admin (only call this from existing admin account)
   async approveAdmin(email, approvedBy) {
     try {
+      // Lowercase so the doc id matches the email on the sign-in token
+      email = email.trim().toLowerCase();
       await setDoc(doc(db, "admins", email), {
         email: email,
         approved: true,

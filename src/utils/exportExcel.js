@@ -146,3 +146,34 @@ export function exportToExcel(members, filename = "members_export.xlsx") {
   // Generate and download file
   XLSX.writeFile(workbook, filename);
 }
+
+/**
+ * Export members who have a Telegram handle but are not yet in the group.
+ * Written as .xlsx so values are stored as text: commas stay in one cell and
+ * nothing (e.g. a name starting with "=") can run as a spreadsheet formula.
+ * @param {Array} members - Array of member objects
+ * @returns {number} Number of members exported (0 means no file was written)
+ */
+export function exportTelegramNotAdded(members) {
+  const notAdded = members.filter(
+    (member) => !member.addedToTelegram && member.telegramHandle,
+  );
+  if (notAdded.length === 0) return 0;
+
+  const exportData = notAdded.map((member) => ({
+    "Campus ID": member.campusId || "",
+    "Full Name": member.fullName || "",
+    "Telegram Handle": member.telegramHandle || "",
+    "Membership Type": member.membershipType || "",
+    "School Email": member.schoolEmail || "",
+  }));
+
+  const worksheet = XLSX.utils.json_to_sheet(exportData);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Not Added");
+  XLSX.writeFile(
+    workbook,
+    `telegram_not_added_${new Date().toISOString().split("T")[0]}.xlsx`,
+  );
+  return notAdded.length;
+}

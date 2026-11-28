@@ -38,7 +38,7 @@ A centralized, secure dashboard for club administrators to manage member data, t
 
 ### Authentication & Security
 
-- 🔐 **Multi-Provider Authentication** - Email/password and Google Sign-In via Firebase
+- 🔐 **Google Sign-In** - Firebase Authentication, limited to approved admins
 - 👤 **Admin Management** - Dedicated admin panel for user management
 - 🛡️ **Role-Based Access** - Secure admin-only access control
 
@@ -154,8 +154,8 @@ npm install
 
 1. In Firebase Console, go to **Authentication**
 2. Click "Get started"
-3. Enable **Email/Password** sign-in method
-4. (Optional) Enable **Google** sign-in method
+3. Enable the **Google** sign-in method
+4. Leave **Email/Password** disabled (the app only supports Google sign-in)
 
 #### c) Create Firestore Database
 
@@ -195,28 +195,22 @@ npm install
 
 ### 4. Create Admin User
 
-1. Go to Firebase Console → **Authentication** → **Users**
-2. Click "Add user"
-3. Enter email and password for your admin account
-4. Save the credentials securely
+The first admin has to be added by hand; after that, admins approve others from the Admin Management page.
+
+1. Go to Firebase Console → **Firestore Database**
+2. Create a collection named `admins`
+3. Add a document whose **ID** is the admin's Google email in lowercase
+4. Give it the fields `email` (string, same email) and `approved` (boolean, `true`)
 
 ### 5. Update Security Rules
 
-Copy these rules to Firestore and Authentication:
+Deploy the rules in [`firestore.rules`](firestore.rules), which only let approved admins with a verified email read or write data:
 
-**Firestore Rules** (Firestore Database → Rules):
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Only authenticated users can read/write
-    match /{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}
+```bash
+firebase deploy --only firestore:rules
 ```
+
+> ⚠️ Do not use a rule like `allow read, write: if request.auth != null;` — it would let anyone who signs in with any Google account read and change every member's data.
 
 ### 6. Run Development Server
 
@@ -226,10 +220,17 @@ npm run dev
 
 The application will open at `http://localhost:5173`
 
+To run the tests:
+
+```bash
+npm test             # unit tests
+npm run test:rules   # Firestore security rules (needs Java 21 and the Firebase CLI; uses the emulator, never your real project)
+```
+
 ### 7. Login & Start Using
 
 1. Open `http://localhost:5173`
-2. Login with your admin credentials
+2. Sign in with Google using an approved admin email
 3. Start managing members!
 
 ## 📚 Documentation
@@ -423,28 +424,17 @@ The `dist/` folder can be deployed to any static hosting service:
 
 ### Firestore Security Rules
 
-**Production-Ready Rules:**
+Use the rules in [`firestore.rules`](firestore.rules) and deploy them with `firebase deploy --only firestore:rules`. They only allow approved admins (listed in the `admins` collection, with a verified email) to read or write data. Never deploy a rule like `allow read, write: if request.auth != null;`: with Google sign-in, that lets anyone with a Google account read and change every member's data.
 
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /members/{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}
-```
-
-2. **Authentication**: Only create admin accounts in Firebase Console manually
+2. **Authentication**: Admins sign in with Google only; approve new admins from the Admin Management page
 3. **Environment Variables**: Consider using environment variables for Firebase config in production
 
 ## Troubleshooting
 
 ### Auth not working
 
-- Ensure Email/Password authentication is enabled in Firebase Console
-- Check that you've created an admin user in Firebase Authentication
+- Ensure Google sign-in is enabled in Firebase Console
+- Check that your email (lowercase) is in the `admins` collection with `approved: true`
 
 ### Firestore errors
 
@@ -461,7 +451,7 @@ service cloud.firestore {
 
 ### ✅ Authentication & Admin
 
-- Email/Password and Google Sign-In
+- Google Sign-In (approved admins only)
 - Admin management interface
 - Role-based access control
 

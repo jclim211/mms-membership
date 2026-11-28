@@ -378,9 +378,15 @@ export const useMemberStore = defineStore("members", () => {
     loading.value = true;
     error.value = null;
 
-    // First remove from all events
+    // First remove from all events; stop if that fails so no event is left
+    // pointing at a deleted member
     const eventStore = useEventStore();
-    await eventStore.removeMemberFromAllEvents(memberId);
+    const cleanup = await eventStore.removeMemberFromAllEvents(memberId);
+    if (cleanup.error) {
+      error.value = cleanup.error;
+      loading.value = false;
+      return { error: cleanup.error };
+    }
 
     const result = await memberService.deleteMember(memberId);
     if (!result.error) {
@@ -392,6 +398,18 @@ export const useMemberStore = defineStore("members", () => {
     }
     loading.value = false;
     return result;
+  };
+
+  // Delete several members, collecting any that could not be deleted
+  const deleteMembers = async (memberIds) => {
+    const failed = [];
+    for (const memberId of memberIds) {
+      const result = await deleteMember(memberId);
+      if (result.error) {
+        failed.push({ id: memberId, error: result.error });
+      }
+    }
+    return { failed };
   };
 
   // Remove a specific event from ALL members
@@ -670,6 +688,7 @@ export const useMemberStore = defineStore("members", () => {
     addMember,
     updateMember,
     deleteMember,
+    deleteMembers,
     getTotalNCSCount,
     getValidNCSCount,
     isNCSEventValid,

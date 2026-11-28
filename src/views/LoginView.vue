@@ -2,34 +2,13 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/authStore";
-import { Lock, Mail, AlertCircle } from "lucide-vue-next";
+import { Lock, AlertCircle } from "lucide-vue-next";
 
 const router = useRouter();
 const authStore = useAuthStore();
 
-const email = ref("");
-const password = ref("");
 const errorMessage = ref("");
 const isLoading = ref(false);
-
-const handleLogin = async () => {
-  if (!email.value || !password.value) {
-    errorMessage.value = "Please enter both email and password";
-    return;
-  }
-
-  isLoading.value = true;
-  errorMessage.value = "";
-
-  const result = await authStore.signIn(email.value, password.value);
-
-  if (result.error) {
-    errorMessage.value = result.error;
-    isLoading.value = false;
-  } else {
-    router.push("/dashboard");
-  }
-};
 
 const handleGoogleLogin = async () => {
   isLoading.value = true;
@@ -62,8 +41,8 @@ const handleGoogleLogin = async () => {
         </div>
       </div>
 
-      <!-- Login Form -->
-      <form @submit.prevent="handleLogin" class="space-y-6">
+      <!-- Sign-in (Google only) -->
+      <div class="space-y-6">
 
         <!-- Google Sign In Button -->
         <button
@@ -93,66 +72,6 @@ const handleGoogleLogin = async () => {
           <span>{{ isLoading ? "Signing In..." : "Sign in with Google" }}</span>
         </button>
 
-        <!-- Divider -->
-        <div class="relative my-6">
-          <div class="absolute inset-0 flex items-center">
-            <div class="w-full border-t border-gray-300"></div>
-          </div>
-          <div class="relative flex justify-center text-sm">
-            <span class="px-2 bg-white text-gray-500">Or continue with</span>
-          </div>
-        </div>
-
-        <!-- Email Field -->
-        <div>
-          <label
-            for="email"
-            class="block text-sm font-medium text-gray-700 mb-2"
-          >
-            Email Address
-          </label>
-          <div class="relative">
-            <div
-              class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"
-            >
-              <Mail :size="20" class="text-gray-400" />
-            </div>
-            <input
-              id="email"
-              v-model="email"
-              type="email"
-              required
-              class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy focus:border-navy"
-              placeholder="admin@example.com"
-            />
-          </div>
-        </div>
-
-        <!-- Password Field -->
-        <div>
-          <label
-            for="password"
-            class="block text-sm font-medium text-gray-700 mb-2"
-          >
-            Password
-          </label>
-          <div class="relative">
-            <div
-              class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"
-            >
-              <Lock :size="20" class="text-gray-400" />
-            </div>
-            <input
-              id="password"
-              v-model="password"
-              type="password"
-              required
-              class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy focus:border-navy"
-              placeholder="••••••••"
-            />
-          </div>
-        </div>
-
         <!-- Error Message -->
         <div
           v-if="errorMessage"
@@ -162,15 +81,7 @@ const handleGoogleLogin = async () => {
           <p class="text-sm text-red-700">{{ errorMessage }}</p>
         </div>
 
-        <!-- Submit Button -->
-        <button
-          type="submit"
-          :disabled="isLoading"
-          class="w-full bg-navy text-white py-2.5 px-4 rounded-lg font-medium hover:bg-navy/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {{ isLoading ? "Signing In..." : "Sign In" }}
-        </button>
-      </form>
+      </div>
 
 
 
